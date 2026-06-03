@@ -1,0 +1,94 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+// 單一使用者 MVP，不做多使用者與登入
+model User {
+  id                String             @id @default(cuid())
+  name              String             @default("使用者")
+  hourlyRate        Float              @default(300)
+  currency          String             @default("TWD")
+  roundPoints       Boolean            @default(true)
+  pointsBalance     Float              @default(0)
+  totalPointsEarned Float              @default(0)
+  totalPointsSpent  Float              @default(0)
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  taskLogs          TaskLog[]
+  pointTransactions PointTransaction[]
+}
+
+model Task {
+  id          String    @id @default(cuid())
+  name        String
+  description String?
+  weight      Float     @default(1.0)
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  taskLogs    TaskLog[]
+}
+
+// 完成任務紀錄：保存快照，避免任務被停用後歷史資料消失
+model TaskLog {
+  id               String            @id @default(cuid())
+  userId           String
+  taskId           String
+  taskName         String
+  taskWeight       Float
+  durationMinutes  Int
+  pointsEarned     Float
+  note             String?
+  completedAt      DateTime
+  createdAt        DateTime          @default(now())
+  user             User              @relation(fields: [userId], references: [id])
+  task             Task              @relation(fields: [taskId], references: [id])
+  pointTransaction PointTransaction?
+}
+
+// 商品：狀態只有 ACTIVE / REDEEMED
+// 是否可兌換由 user.pointsBalance >= reward.requiredPoints 即時計算
+model Reward {
+  id               String            @id @default(cuid())
+  name             String
+  price            Float?
+  requiredPoints   Float
+  url              String?
+  status           RewardStatus      @default(ACTIVE)
+  note             String?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  pointTransaction PointTransaction?
+}
+
+// 點數交易紀錄：所有點數變動都留紀錄
+model PointTransaction {
+  id        String               @id @default(cuid())
+  userId    String
+  type      PointTransactionType
+  amount    Float
+  source    String
+  taskLogId String?              @unique
+  rewardId  String?              @unique
+  note      String?
+  createdAt DateTime             @default(now())
+  user      User                 @relation(fields: [userId], references: [id])
+  taskLog   TaskLog?             @relation(fields: [taskLogId], references: [id])
+  reward    Reward?              @relation(fields: [rewardId], references: [id])
+}
+
+enum RewardStatus {
+  ACTIVE
+  REDEEMED
+}
+
+enum PointTransactionType {
+  EARN
+  SPEND
+  ADJUST
+}
